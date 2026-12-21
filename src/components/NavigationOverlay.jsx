@@ -10,7 +10,7 @@ function formatDistance(
   meters
 ) {
   if (!Number.isFinite(meters)) {
-    return "—"
+    return "â€”"
   }
 
   if (meters < 1000) {
@@ -29,7 +29,7 @@ function formatDuration(
     !Number.isFinite(seconds) ||
     seconds <= 0
   ) {
-    return "—"
+    return "â€”"
   }
 
   const minutes =
@@ -74,9 +74,22 @@ function NavigationOverlay({
       ? "bg-green-600"
       : safetyClass.includes("yellow")
         ? "bg-yellow-500"
-        : safetyClass.includes("red")
-          ? "bg-red-600"
-          : "bg-gray-700"
+        : safetyClass.includes("orange")
+          ? "bg-orange-600"
+          : safetyClass.includes("red")
+            ? "bg-red-600"
+            : "bg-gray-700"
+
+  const safetyIconStyle =
+    safetyClass.includes("red")
+      ? "text-red-600"
+      : safetyClass.includes("orange")
+        ? "text-orange-600"
+        : safetyClass.includes("yellow")
+          ? "text-yellow-600"
+          : safetyClass.includes("green")
+            ? "text-green-600"
+            : "text-gray-500"
 
   return (
     <div
@@ -146,7 +159,7 @@ function NavigationOverlay({
                 ? "Unable to access live location"
                 : isRerouting
                   ? "Recalculating route..."
-                  : metrics?.nextInstruction ||
+                  : metrics?.nextInstruction || metrics?.instruction ||
                     "Acquiring GPS location..."}
             </p>
 
@@ -198,19 +211,19 @@ function NavigationOverlay({
 
             <p className="mt-1 text-lg font-bold text-gray-900">
               {formatDistance(
-                metrics?.remainingDistance
+                metrics?.remainingDistanceMeters
               )}
             </p>
           </div>
 
           <div className="bg-white px-4 py-3">
             <p className="text-xs text-gray-500">
-              ETA
+              Estimated time (no live traffic)
             </p>
 
             <p className="mt-1 text-lg font-bold text-gray-900">
               {formatDuration(
-                metrics?.remainingDuration
+                (metrics?.etaMinutes * 60)
               )}
             </p>
           </div>
@@ -220,24 +233,37 @@ function NavigationOverlay({
 
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2">
-            {metrics?.offRoute ? (
+            {locationError ? (
               <>
-                <AlertTriangle
-                  size={17}
-                  className="text-orange-600"
-                />
-
+                <AlertTriangle size={17} className="text-red-600" />
+                <span className="text-xs font-medium text-red-700">
+                  Location unavailable
+                </span>
+              </>
+            ) : !metrics ? (
+              <>
+                <MapPin size={17} className="text-gray-500" />
+                <span className="text-xs font-medium text-gray-600">
+                  Acquiring GPS location
+                </span>
+              </>
+            ) : isRerouting ? (
+              <>
+                <Navigation size={17} className="text-blue-600" />
+                <span className="text-xs font-medium text-blue-700">
+                  Recalculating route
+                </span>
+              </>
+            ) : metrics.offRoute ? (
+              <>
+                <AlertTriangle size={17} className="text-orange-600" />
                 <span className="text-xs font-medium text-orange-700">
                   You are off the route
                 </span>
               </>
             ) : (
               <>
-                <MapPin
-                  size={17}
-                  className="text-blue-600"
-                />
-
+                <MapPin size={17} className="text-blue-600" />
                 <span className="text-xs font-medium text-gray-600">
                   Live location active
                 </span>
@@ -249,9 +275,7 @@ function NavigationOverlay({
             <ShieldCheck
               size={16}
               className={
-                safetyClass.includes("red")
-                  ? "text-red-600"
-                  : "text-green-600"
+                safetyIconStyle
               }
             />
 
@@ -266,7 +290,7 @@ function NavigationOverlay({
                 ${safetyStyle}
               `}
             >
-              Safety {route.score}/100
+              {route.score !== null && route.score !== undefined && route.score !== "" && Number.isFinite(Number(route.score)) ? `Safety ${Math.round(Number(route.score))}/100` : "Insufficient data"}
             </span>
           </div>
         </div>

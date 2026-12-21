@@ -1,3 +1,5 @@
+import { useState } from "react"
+
 import {
   X,
   Route,
@@ -12,16 +14,46 @@ import {
 
 
 function getSafetyScore(route) {
-  const score = Number(
+  const rawScore =
     route?.safetyScore ??
     route?.score
-  )
+
+  if (
+    rawScore === null ||
+    rawScore === undefined ||
+    rawScore === ""
+  ) {
+    return null
+  }
+
+  const score = Number(rawScore)
 
   return Number.isFinite(score)
     ? Math.max(0, Math.min(100, Math.round(score)))
     : null
 }
 
+
+function getRouteDurationSeconds(route) {
+  const rawSeconds = route?.durationSeconds
+
+  if (
+    rawSeconds !== null &&
+    rawSeconds !== undefined &&
+    rawSeconds !== ""
+  ) {
+    const seconds = Number(rawSeconds)
+    return Number.isFinite(seconds) && seconds >= 0
+      ? seconds
+      : null
+  }
+
+  const minutes = Number(route?.duration)
+
+  return Number.isFinite(minutes) && minutes >= 0
+    ? minutes * 60
+    : null
+}
 
 function getSafetyLabel(score) {
   if (score === null) {
@@ -99,22 +131,6 @@ function formatDuration(duration) {
 
 
 function getRouteName(route, index) {
-  if (route?.name) {
-    return route.name
-  }
-
-  if (index === 0) {
-    return "Route 1 - Safest"
-  }
-
-  if (index === 1) {
-    return "Route 2 - Balanced"
-  }
-
-  if (index === 2) {
-    return "Route 3 - Fastest"
-  }
-
   return `Route ${index + 1}`
 }
 
@@ -123,15 +139,14 @@ function RouteCard({
   route,
   index,
   selected,
+  isSafest,
+  isFastest,
   onSelect,
   onStartNavigation,
 }) {
   const score = getSafetyScore(route)
   const safetyLabel = getSafetyLabel(score)
   const safetyColor = getSafetyColor(score)
-
-  const isRecommended = index === 0
-  const isFastest = index === 2
 
   return (
     <button
@@ -191,7 +206,7 @@ function RouteCard({
 
         <div className="mt-2 flex items-center gap-1.5">
 
-          {isRecommended && (
+          {isSafest && (
             <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-blue-700">
               Recommended
             </span>
@@ -353,8 +368,36 @@ function RoutePanel({
   navigationActive,
   onStartNavigation,
 }) {
+  const [routeFilter, setRouteFilter] = useState("all")
 
-  if (!isOpen || navigationActive) {
+  const displayedRoutes = [...routes]
+
+  if (routeFilter === "safest") {
+    displayedRoutes.sort((a, b) => {
+      const scoreA = getSafetyScore(a)
+      const scoreB = getSafetyScore(b)
+
+      if (scoreA === null && scoreB === null) return 0
+      if (scoreA === null) return 1
+      if (scoreB === null) return -1
+
+      return scoreB - scoreA
+    })
+  }
+
+  if (routeFilter === "fastest") {
+    displayedRoutes.sort((a, b) => {
+      const durationA = getRouteDurationSeconds(a)
+      const durationB = getRouteDurationSeconds(b)
+
+      if (durationA === null && durationB === null) return 0
+      if (durationA === null) return 1
+      if (durationB === null) return -1
+
+      return durationA - durationB
+    })
+  }
+if (!isOpen || navigationActive) {
     return null
   }
 
@@ -479,7 +522,7 @@ function RoutePanel({
           </span>
 
           <span className="text-slate-300">
-            →
+            â†’
           </span>
 
           <Navigation
@@ -498,64 +541,30 @@ function RoutePanel({
 
         <div className="mt-2 flex items-center gap-1.5">
 
-          <button
-            type="button"
-            className="
-              rounded-md
-              bg-blue-600
-              px-2.5
-              py-1
-              text-[9px]
-              font-bold
-              text-white
-            "
-          >
-            All Routes
-          </button>
+          {[
+            { id: "all", label: "All Routes" },
+            { id: "safest", label: "Safest" },
+            { id: "fastest", label: "Fastest" },
+          ].map((filter) => (
+            <button
+              key={filter.id}
+              type="button"
+              onClick={() => setRouteFilter(filter.id)}
+              aria-pressed={routeFilter === filter.id}
+              className={[
+                "rounded-md px-2.5 py-1 text-[9px] transition",
+                routeFilter === filter.id
+                  ? "bg-blue-600 font-bold text-white"
+                  : "bg-slate-100 font-semibold text-slate-500 hover:bg-slate-200",
+              ].join(" ")}
+            >
+              {filter.label}
+            </button>
+          ))}
 
           <button
             type="button"
-            className="
-              rounded-md
-              bg-slate-100
-              px-2.5
-              py-1
-              text-[9px]
-              font-semibold
-              text-slate-500
-            "
-          >
-            Safest
-          </button>
-
-          <button
-            type="button"
-            className="
-              rounded-md
-              bg-slate-100
-              px-2.5
-              py-1
-              text-[9px]
-              font-semibold
-              text-slate-500
-            "
-          >
-            Fastest
-          </button>
-
-          <button
-            type="button"
-            className="
-              ml-auto
-              flex
-              h-6
-              w-6
-              items-center
-              justify-center
-              rounded-md
-              bg-slate-100
-              text-slate-500
-            "
+            className="ml-auto flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-slate-500"
           >
             <SlidersHorizontal size={12} />
           </button>
@@ -564,9 +573,7 @@ function RoutePanel({
 
       </div>
 
-
-      {/* ================================================= */}
-      {/* ROUTES */}
+{/* ROUTES */}
       {/* ================================================= */}
 
       <div className="h-[calc(100%-170px)] overflow-y-auto px-3 py-3">
@@ -616,28 +623,32 @@ function RoutePanel({
 
           <div className="space-y-2">
 
-            {routes.map(
-              (route, index) => (
+            {displayedRoutes.map((route, displayIndex) => {
+              const originalIndex = routes.indexOf(route)
+
+              const isSafest =
+                routeFilter === "safest" &&
+                displayIndex === 0 &&
+                getSafetyScore(route) !== null
+
+              const isFastest =
+                routeFilter === "fastest" &&
+                displayIndex === 0 &&
+                getRouteDurationSeconds(route) !== null
+
+              return (
                 <RouteCard
-                  key={
-                    route?.id ||
-                    `route-${index}`
-                  }
+                  key={route?.id || `route-${originalIndex}`}
                   route={route}
-                  index={index}
-                  selected={
-                    route?.id ===
-                    selectedRoute
-                  }
-                  onSelect={
-                    onRouteSelect
-                  }
-                  onStartNavigation={
-                    onStartNavigation
-                  }
+                  index={originalIndex}
+                  selected={route?.id === selectedRoute}
+                  isSafest={isSafest}
+                  isFastest={isFastest}
+                  onSelect={onRouteSelect}
+                  onStartNavigation={onStartNavigation}
                 />
               )
-            )}
+            })}
 
           </div>
 

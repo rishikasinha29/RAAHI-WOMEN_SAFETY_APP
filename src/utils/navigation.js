@@ -1,4 +1,4 @@
-const EARTH_RADIUS_METERS = 6371000
+﻿const EARTH_RADIUS_METERS = 6371000
 
 function toRadians(value) {
   return (value * Math.PI) / 180
@@ -296,7 +296,7 @@ export function getNavigationMetrics(location, route) {
   }
 
   /*
-   * Basic turn instruction based on upcoming geometry.
+   * Fallback direction based on upcoming route geometry.
    */
   let instruction = "Continue on the route"
 
@@ -327,6 +327,70 @@ export function getNavigationMetrics(location, route) {
     }
   }
 
+  /*
+   * Find the nearest upcoming OSRM maneuver along the route.
+   */
+  let nextInstruction = instruction
+  let distanceToTurn = null
+  let nextManeuverAlong = Infinity
+
+  const routeSteps = Array.isArray(route.steps)
+    ? route.steps
+    : []
+
+  for (const step of routeSteps) {
+    const maneuverPoint = normalizeCoordinate(
+      step?.maneuver?.location
+    )
+
+    if (!maneuverPoint || !step?.instruction) {
+      continue
+    }
+
+    let nearestManeuverDistance = Infinity
+    let maneuverAlongRoute = null
+
+    for (let i = 0; i < coordinates.length - 1; i++) {
+      const projection = projectPointToSegment(
+        maneuverPoint,
+        coordinates[i],
+        coordinates[i + 1]
+      )
+
+      const distanceToManeuver = distanceMeters(
+        maneuverPoint,
+        projection
+      )
+
+      if (distanceToManeuver < nearestManeuverDistance) {
+        nearestManeuverDistance = distanceToManeuver
+
+        maneuverAlongRoute =
+          cumulativeDistances[i] +
+          distanceMeters(coordinates[i], projection)
+      }
+    }
+
+    if (
+      maneuverAlongRoute !== null &&
+      nearestManeuverDistance <= 50 &&
+      maneuverAlongRoute > distanceAlongGeometry + 8 &&
+      maneuverAlongRoute < nextManeuverAlong
+    ) {
+      nextManeuverAlong = maneuverAlongRoute
+      nextInstruction = step.instruction
+
+      distanceToTurn = Math.max(
+        0,
+        maneuverAlongRoute - distanceAlongGeometry
+      )
+    }
+  }
+
+  if (distanceToTurn !== null) {
+    instruction = nextInstruction
+  }
+
   const offRoute =
     bestDistanceToRoute > 100
 
@@ -343,6 +407,8 @@ export function getNavigationMetrics(location, route) {
     etaText: formatETA(etaMinutes),
 
     instruction,
+    nextInstruction,
+    distanceToTurn,
     nextTurn: instruction,
     turnInstruction: instruction,
 

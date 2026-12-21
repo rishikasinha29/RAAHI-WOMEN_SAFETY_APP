@@ -1,4 +1,4 @@
-import crypto from "crypto";
+﻿import crypto from "crypto";
 import rateLimit from "express-rate-limit";
 
 export function requestId(req, res, next) {
@@ -41,7 +41,10 @@ export function errorHandler(error, req, res, next) {
 
   res.status(error.status || 500).json({
     error:
-      error.status && error.message
+      Number.isInteger(error.status) &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.message
         ? error.message
         : "Internal server error.",
     requestId: req.requestId,

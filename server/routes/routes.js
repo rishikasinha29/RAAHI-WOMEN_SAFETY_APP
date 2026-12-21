@@ -118,6 +118,13 @@ router.post("/analyze", async (req, res, next) => {
               duration: step.duration,
               instruction:
                 formatInstruction(step),
+              maneuver: {
+                type: step.maneuver?.type || "continue",
+                modifier: step.maneuver?.modifier || null,
+                location: Array.isArray(step.maneuver?.location)
+                  ? step.maneuver.location
+                  : null,
+              },
             })) || []
         ) || [];
 
@@ -187,25 +194,15 @@ router.post("/analyze", async (req, res, next) => {
               /*
                * COMBINED SAFETY SCORE
                */
-              score:
-                segmentSafety?.safetyScore ??
-                baseScore.score,
-
-              classification:
-                segmentSafety?.classification ??
-                baseScore.classification,
-
-              risk:
-                segmentSafety?.riskScore ??
-                baseScore.risk,
-              
-              riskScore:
-                segmentSafety?.riskScore ??
-                baseScore.risk,
-
-              safetyScore:
-                segmentSafety?.safetyScore ??
-                baseScore.score,
+              score: segmentSafety?.safetyScore ?? null,
+              classification: segmentSafety?.classification ?? "unknown",
+              risk: segmentSafety?.riskScore ?? null,
+              riskScore: segmentSafety?.riskScore ?? null,
+              safetyScore: segmentSafety?.safetyScore ?? null,
+              dataAvailability: segmentSafety?.dataAvailability ?? "unavailable",
+              crimeStatus: segmentSafety?.crimeStatus ?? "unavailable",
+              hazardStatus: segmentSafety?.hazardStatus ?? "unavailable",
+              analysisError: segmentSafety?.analysisError ?? true,
 
               /*
                * COMMUNITY HAZARDS
@@ -219,23 +216,21 @@ router.post("/analyze", async (req, res, next) => {
               /*
                * NEWS CRIME DATA
                */
-              crime:
-                segmentSafety?.crime ?? {
-                  incidentCount: 0,
-                  riskScore: 0,
-                  normalizedRisk: 0,
-                  incidents: [],
-                },
+              crime: segmentSafety?.crime ?? {
+                incidentCount: null,
+                riskScore: null,
+                normalizedRisk: null,
+                incidents: [],
+              },
 
               /*
                * SEGMENT HAZARD SAFETY DATA
                */
-              safetyHazards:
-                segmentSafety?.hazards ?? {
-                  count: 0,
-                  riskScore: 0,
-                  details: [],
-                },
+              safetyHazards: segmentSafety?.hazards ?? {
+                count: null,
+                riskScore: null,
+                details: [],
+              },
             };
           }
         );
@@ -261,6 +256,8 @@ router.post("/analyze", async (req, res, next) => {
           Math.round(
             route.duration / 60
           ),
+        durationSeconds:
+          Number(route.duration),
 
         geometry:
           route.geometry,
@@ -271,11 +268,13 @@ router.post("/analyze", async (req, res, next) => {
         score:
           safety.safetyScore,
 
-        classification:
-          safety.classification,
+        classification: safety.classification,
 
-        risk:
-          safety.riskScore,
+        dataAvailability: safety.dataAvailability,
+        crimeStatus: safety.crimeStatus,
+        hazardStatus: safety.hazardStatus,
+
+        risk: safety.riskScore,
 
         /*
          * ORIGINAL COMMUNITY HAZARD DATA

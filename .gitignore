@@ -25,6 +25,7 @@ coverage/
 # Local files
 *.local
 
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -36,3 +37,6 @@ coverage/
 *.sln
 *.sw?
 
+
+# Local database backups
+/backups/

@@ -69,6 +69,14 @@ function AnzenLogo() {
    ROUTE FORMATTER
 ========================================================= */
 
+function toNullableNumber(value) {
+  if (value === null || value === undefined || value === "") {
+    return null
+  }
+
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
 function formatRoute(route, index) {
   const geometry = route?.geometry || null
 
@@ -102,33 +110,22 @@ function formatRoute(route, index) {
 
     duration:
       Number(route?.duration) || 0,
+    durationSeconds:
+      toNullableNumber(route?.durationSeconds),
 
-    score:
-      Number.isFinite(
-        Number(route?.score)
-      )
-        ? Number(route.score)
-        : null,
+    score: toNullableNumber(route?.score),
 
-    classification:
-      route?.classification || null,
+    classification: route?.classification || "unknown",
+    dataAvailability: route?.dataAvailability ?? "unavailable",
+    crimeStatus: route?.crimeStatus ?? "unavailable",
+    hazardStatus: route?.hazardStatus ?? "unavailable",
 
     risk:
       route?.risk ?? null,
 
-    safetyScore:
-      Number.isFinite(
-        Number(route?.safetyScore)
-      )
-        ? Number(route.safetyScore)
-        : null,
+    safetyScore: toNullableNumber(route?.safetyScore),
 
-    safetyRiskScore:
-      Number.isFinite(
-        Number(route?.safetyRiskScore)
-      )
-        ? Number(route.safetyRiskScore)
-        : null,
+    safetyRiskScore: toNullableNumber(route?.safetyRiskScore),
 
     hazardCount:
       Number(route?.hazardCount) || 0,
@@ -138,18 +135,16 @@ function formatRoute(route, index) {
         ? route.hazards
         : [],
 
-    crime:
-      route?.crime || {
-        incidentCount: 0,
-        riskScore: 0,
-        normalizedRisk: 0,
+    crime: route?.crime ?? {
+        incidentCount: null,
+        riskScore: null,
+        normalizedRisk: null,
         incidents: [],
       },
 
-    safetyHazards:
-      route?.safetyHazards || {
-        count: 0,
-        riskScore: 0,
+    safetyHazards: route?.safetyHazards ?? {
+        count: null,
+        riskScore: null,
       },
 
     safetyWeights:
@@ -170,40 +165,22 @@ function formatRoute(route, index) {
                 segment?.geometry ||
                 null,
 
-              score:
-                Number.isFinite(
-                  Number(segment?.score)
-                )
-                  ? Number(segment.score)
-                  : null,
+              score: toNullableNumber(segment?.score),
 
-              safetyScore:
-                Number.isFinite(
-                  Number(
-                    segment?.safetyScore
-                  )
-                )
-                  ? Number(
-                      segment.safetyScore
-                    )
-                  : null,
+              safetyScore: toNullableNumber(segment?.safetyScore),
 
-              risk:
-                Number.isFinite(
-                  Number(segment?.risk)
-                )
-                  ? Number(segment.risk)
-                  : null,
+              risk: toNullableNumber(segment?.risk),
 
-              classification:
-                segment?.classification ||
-                null,
+              classification: segment?.classification || "unknown",
+              dataAvailability: segment?.dataAvailability ?? "unavailable",
+              crimeStatus: segment?.crimeStatus ?? "unavailable",
+              hazardStatus: segment?.hazardStatus ?? "unavailable",
+              analysisError: segment?.analysisError ?? false,
 
-              crime:
-                segment?.crime || {
-                  incidentCount: 0,
-                  riskScore: 0,
-                  normalizedRisk: 0,
+              crime: segment?.crime ?? {
+                  incidentCount: null,
+                  riskScore: null,
+                  normalizedRisk: null,
                   incidents: [],
                 },
 
@@ -214,10 +191,9 @@ function formatRoute(route, index) {
                   ? segment.hazards
                   : [],
 
-              safetyHazards:
-                segment?.safetyHazards || {
-                  count: 0,
-                  riskScore: 0,
+              safetyHazards: segment?.safetyHazards ?? {
+                  count: null,
+                  riskScore: null,
                   details: [],
                 },
             })

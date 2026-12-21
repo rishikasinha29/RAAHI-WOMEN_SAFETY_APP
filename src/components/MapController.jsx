@@ -12,29 +12,36 @@ function MapController({
 
   /*
    * Normal route-planning mode:
-   * fit the complete selected route.
+   * fit only the selected route coordinates.
    */
   useEffect(() => {
     if (
       navigationActive ||
       !selectedRoute ||
-      !selectedRoute.coordinates ||
-      selectedRoute.coordinates.length === 0
+      !Array.isArray(selectedRoute.coordinates)
     ) {
       return
     }
 
-    const bounds =
-      selectedRoute.coordinates.reduce(
-        (bounds, coordinate) => {
-          bounds.extend(coordinate)
-          return bounds
-        },
-        map.getBounds()
+    const coordinates =
+      selectedRoute.coordinates.filter(
+        (coordinate) =>
+          Array.isArray(coordinate) &&
+          coordinate.length >= 2 &&
+          Number.isFinite(Number(coordinate[0])) &&
+          Number.isFinite(Number(coordinate[1]))
       )
 
+    if (coordinates.length < 2) {
+      return
+    }
+
+    // Stop any previous map animation.
+    map.stop()
+
+    // Do not include the previous map viewport in route bounds.
     map.fitBounds(
-      bounds,
+      coordinates,
       {
         padding: [80, 80],
         maxZoom: 15,
@@ -50,7 +57,7 @@ function MapController({
 
   /*
    * Navigation mode:
-   * continuously follow the live GPS position.
+   * follow the live GPS position.
    */
   useEffect(() => {
     if (
@@ -61,15 +68,19 @@ function MapController({
       return
     }
 
+    const lat = Number(liveLocation.lat)
+    const lon = Number(liveLocation.lon)
+
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon)
+    ) {
+      return
+    }
+
     map.setView(
-      [
-        liveLocation.lat,
-        liveLocation.lon,
-      ],
-      Math.max(
-        map.getZoom(),
-        17
-      ),
+      [lat, lon],
+      Math.max(map.getZoom(), 17),
       {
         animate: true,
         duration: 0.35,
@@ -83,8 +94,7 @@ function MapController({
   ])
 
   /*
-   * If the user manually drags the map,
-   * stop automatic following.
+   * Manual map movement disables GPS following.
    */
   useEffect(() => {
     if (!navigationActive) {
@@ -92,19 +102,13 @@ function MapController({
     }
 
     function handleDragStart() {
-      onUserInteraction(false)
+      onUserInteraction?.(false)
     }
 
-    map.on(
-      "dragstart",
-      handleDragStart
-    )
+    map.on("dragstart", handleDragStart)
 
     return () => {
-      map.off(
-        "dragstart",
-        handleDragStart
-      )
+      map.off("dragstart", handleDragStart)
     }
   }, [
     map,

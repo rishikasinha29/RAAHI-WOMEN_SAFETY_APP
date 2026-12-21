@@ -93,31 +93,27 @@ function geometryToPositions(geometry) {
 ================================================== */
 
 function getSafetyColor(segment) {
-  const score = Number(
+  const rawScore =
     segment?.safetyScore ??
     segment?.score
-  )
 
-  if (Number.isFinite(score)) {
-    if (score < 40) {
-      return "#dc2626"
+  if (
+    rawScore !== null &&
+    rawScore !== undefined &&
+    rawScore !== ""
+  ) {
+    const score = Number(rawScore)
+
+    if (Number.isFinite(score)) {
+      if (score < 40) return "#dc2626"
+      if (score < 65) return "#ea580c"
+      if (score < 80) return "#ca8a04"
+      return "#16a34a"
     }
-
-    if (score < 65) {
-      return "#ea580c"
-    }
-
-    if (score < 80) {
-      return "#ca8a04"
-    }
-
-    return "#16a34a"
   }
 
   const classification =
-    String(
-      segment?.classification || ""
-    ).toLowerCase()
+    String(segment?.classification || "").toLowerCase()
 
   if (
     classification === "red" ||

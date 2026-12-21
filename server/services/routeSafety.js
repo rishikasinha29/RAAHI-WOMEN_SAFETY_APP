@@ -1,6 +1,7 @@
-import { analyzeCrimeNearRoute } from "./crimeAnalysis.js"
+﻿import { analyzeCrimeNearRoute } from "./crimeAnalysis.js"
 import { analyzeRoute } from "./hazardAnalysis.js"
 import { calculateRouteScore } from "../scoring.js"
+import { calculateRouteSafetyMetrics } from "./routeSafetyScoring.js"
 
 
 const DEFAULT_CRIME_WEIGHT = 0.6
@@ -157,175 +158,111 @@ export async function analyzeRouteSafety(
   routeGeometry,
   options = {}
 ) {
-  const geometry =
-    normalizeRouteGeometry(
-      routeGeometry
-    )
+  const geometry = normalizeRouteGeometry(routeGeometry);
 
-  const crimeWeight =
-    getWeight(
-      options.crimeWeight,
-      DEFAULT_CRIME_WEIGHT
-    )
+  const crimeWeight = getWeight(
+    options.crimeWeight,
+    DEFAULT_CRIME_WEIGHT
+  );
 
-  const hazardWeight =
-    getWeight(
-      options.hazardWeight,
-      DEFAULT_HAZARD_WEIGHT
-    )
+  const hazardWeight = getWeight(
+    options.hazardWeight,
+    DEFAULT_HAZARD_WEIGHT
+  );
 
-  const corridorMeters =
-    Number.isFinite(
-      Number(options.corridorMeters)
-    )
-      ? Number(options.corridorMeters)
-      : DEFAULT_CORRIDOR_METERS
+  const corridorMeters = Number.isFinite(Number(options.corridorMeters))
+    ? Number(options.corridorMeters)
+    : DEFAULT_CORRIDOR_METERS;
 
-  const lookbackDays =
-    Number.isFinite(
-      Number(options.lookbackDays)
-    )
-      ? Number(options.lookbackDays)
-      : DEFAULT_LOOKBACK_DAYS
+  const lookbackDays = Number.isFinite(Number(options.lookbackDays))
+    ? Number(options.lookbackDays)
+    : DEFAULT_LOOKBACK_DAYS;
 
-  const hazardRadius =
-    Number.isFinite(
-      Number(options.hazardRadius)
-    )
-      ? Number(options.hazardRadius)
-      : DEFAULT_HAZARD_RADIUS
+  const hazardRadius = Number.isFinite(Number(options.hazardRadius))
+    ? Number(options.hazardRadius)
+    : DEFAULT_HAZARD_RADIUS;
 
+  let crimeResult = null;
+  let hazardRows = null;
+  let crimeAvailable = true;
+  let hazardsAvailable = true;
 
-  const [
+  try {
+    crimeResult = await analyzeCrimeNearRoute(
+      geometry,
+      { corridorMeters, lookbackDays }
+    );
+  } catch (error) {
+    crimeAvailable = false;
+    console.error("Route crime analysis failed:", error);
+  }
+
+  try {
+    hazardRows = await analyzeRoute(geometry, hazardRadius);
+  } catch (error) {
+    hazardsAvailable = false;
+    console.error("Route hazard analysis failed:", error);
+  }
+
+  const hazardResult = hazardsAvailable
+    ? calculateRouteScore(hazardRows)
+    : null;
+
+  const metrics = calculateRouteSafetyMetrics({
     crimeResult,
     hazardRows,
-  ] = await Promise.all([
-    analyzeCrimeNearRoute(
-      geometry,
-      {
-        corridorMeters,
-        lookbackDays,
-      }
-    ),
-
-    analyzeRoute(
-      geometry,
-      hazardRadius
-    ),
-  ])
-
-
-  /*
-   * IMPORTANT:
-   *
-   * analyzeRoute() returns an ARRAY of hazards.
-   *
-   * calculateRouteScore() is the existing
-   * ANZEN hazard scoring implementation.
-   */
-  const hazardResult =
-    calculateRouteScore(
-      hazardRows
-    )
-
-
-  const crimeRisk =
-    normalizeCrimeRisk(
-      crimeResult?.riskScore
-    )
-
-  const hazardRisk =
-    normalizeHazardRisk(
-      hazardResult
-    )
-
-
-  const totalRisk =
-    clamp(
-      crimeRisk * crimeWeight +
-        hazardRisk * hazardWeight,
-      0,
-      100
-    )
-
-
-  const safetyScore =
-    Number(
-      (
-        100 -
-        totalRisk
-      ).toFixed(1)
-    )
-
+    hazardResult,
+    crimeAvailable,
+    hazardsAvailable,
+    crimeWeight,
+    hazardWeight,
+  });
 
   return {
-    safetyScore,
-
-    riskScore:
-      Number(
-        totalRisk.toFixed(1)
-      ),
-
-    classification:
-      getClassification(
-        safetyScore
-      ),
+    ...metrics,
 
     crime: {
-      incidentCount:
-        Number(
-          crimeResult?.incidentCount
-        ) || 0,
+      incidentCount: crimeAvailable
+        ? Number(crimeResult?.incidentCount) || 0
+        : null,
 
-      riskScore:
-        Number(
-          crimeResult?.riskScore
-        ) || 0,
+      riskScore: crimeAvailable
+        ? Number(crimeResult?.riskScore) || 0
+        : null,
 
-      normalizedRisk:
-        Number(
-          crimeRisk.toFixed(1)
-        ),
+      normalizedRisk: crimeAvailable
+        ? metrics.crimeRisk
+        : null,
 
       corridorMeters,
-
       lookbackDays,
 
-      incidents:
-        Array.isArray(
-          crimeResult?.incidents
-        )
-          ? crimeResult.incidents
-          : [],
+      incidents: crimeAvailable &&
+        Array.isArray(crimeResult?.incidents)
+        ? crimeResult.incidents
+        : [],
     },
 
     hazards: {
-      count:
-        Number(
-          hazardResult?.hazardCount
-        ) || 0,
+      count: hazardsAvailable
+        ? Number(hazardResult?.hazardCount) || 0
+        : null,
 
-      riskScore:
-        Number(
-          hazardRisk.toFixed(1)
-        ),
+      riskScore: hazardsAvailable
+        ? metrics.hazardRisk
+        : null,
 
-      details:
-        Array.isArray(
-          hazardRows
-        )
-          ? hazardRows
-          : [],
+      details: hazardsAvailable && Array.isArray(hazardRows)
+        ? hazardRows
+        : [],
     },
 
     weights: {
       crime: crimeWeight,
       hazards: hazardWeight,
     },
-  }
+  };
 }
-
-
 /* ==================================================
    SEGMENT SAFETY
 ================================================== */
@@ -335,283 +272,169 @@ export async function analyzeRouteSegmentsSafety(
   options = {}
 ) {
   if (!Array.isArray(segments)) {
-    return []
+    return [];
   }
 
+  const crimeWeight = getWeight(
+    options.crimeWeight,
+    DEFAULT_CRIME_WEIGHT
+  );
 
-  const crimeWeight =
-    getWeight(
-      options.crimeWeight,
-      DEFAULT_CRIME_WEIGHT
-    )
+  const hazardWeight = getWeight(
+    options.hazardWeight,
+    DEFAULT_HAZARD_WEIGHT
+  );
 
-  const hazardWeight =
-    getWeight(
-      options.hazardWeight,
-      DEFAULT_HAZARD_WEIGHT
-    )
+  const corridorMeters = Number.isFinite(Number(options.corridorMeters))
+    ? Number(options.corridorMeters)
+    : DEFAULT_CORRIDOR_METERS;
 
-  const corridorMeters =
-    Number.isFinite(
-      Number(options.corridorMeters)
-    )
-      ? Number(options.corridorMeters)
-      : DEFAULT_CORRIDOR_METERS
+  const lookbackDays = Number.isFinite(Number(options.lookbackDays))
+    ? Number(options.lookbackDays)
+    : DEFAULT_LOOKBACK_DAYS;
 
-  const lookbackDays =
-    Number.isFinite(
-      Number(options.lookbackDays)
-    )
-      ? Number(options.lookbackDays)
-      : DEFAULT_LOOKBACK_DAYS
+  const hazardRadius = Number.isFinite(Number(options.hazardRadius))
+    ? Number(options.hazardRadius)
+    : DEFAULT_HAZARD_RADIUS;
 
-  const hazardRadius =
-    Number.isFinite(
-      Number(options.hazardRadius)
-    )
-      ? Number(options.hazardRadius)
-      : DEFAULT_HAZARD_RADIUS
+  return Promise.all(
+    segments.map(async (segment, index) => {
+      const base = {
+        index: segment?.index ?? index,
+        name: segment?.name || "",
+        distance: Number(segment?.distance) || 0,
+        duration: Number(segment?.duration) || 0,
+        geometry: segment?.geometry || null,
+      };
 
+      try {
+        const geometry = normalizeRouteGeometry(segment?.geometry);
 
-  const results =
-    await Promise.all(
-      segments.map(
-        async (
-          segment,
-          index
-        ) => {
-          try {
-            const geometry =
-              normalizeRouteGeometry(
-                segment?.geometry
-              )
+        let crime = null;
+        let hazardRows = null;
+        let crimeAvailable = true;
+        let hazardsAvailable = true;
+        let crimeError = null;
+        let hazardError = null;
 
-
-            const crime =
-              await analyzeCrimeNearRoute(
-                geometry,
-                {
-                  corridorMeters,
-                  lookbackDays,
-                }
-              )
-
-
-            /*
-             * analyzeRoute() returns the actual
-             * hazard rows.
-             */
-            const hazardRows =
-              await analyzeRoute(
-                geometry,
-                hazardRadius
-              )
-
-
-            /*
-             * Use the existing scoring.js
-             * implementation.
-             */
-            const hazards =
-              calculateRouteScore(
-                hazardRows
-              )
-
-
-            const crimeRisk =
-              normalizeCrimeRisk(
-                crime?.riskScore
-              )
-
-            const hazardRisk =
-              normalizeHazardRisk(
-                hazards
-              )
-
-
-            const totalRisk =
-              clamp(
-                crimeRisk *
-                  crimeWeight +
-                  hazardRisk *
-                  hazardWeight,
-                0,
-                100
-              )
-
-
-            const safetyScore =
-              Number(
-                (
-                  100 -
-                  totalRisk
-                ).toFixed(1)
-              )
-
-
-            return {
-              index:
-                segment?.index ??
-                index,
-
-              name:
-                segment?.name ||
-                "",
-
-              distance:
-                Number(
-                  segment?.distance
-                ) || 0,
-
-              duration:
-                Number(
-                  segment?.duration
-                ) || 0,
-
-              geometry:
-                segment?.geometry ||
-                null,
-
-              safetyScore,
-
-              riskScore:
-                Number(
-                  totalRisk.toFixed(1)
-                ),
-
-              classification:
-                getClassification(
-                  safetyScore
-                ),
-
-              crime: {
-                incidentCount:
-                  Number(
-                    crime?.incidentCount
-                  ) || 0,
-
-                riskScore:
-                  Number(
-                    crime?.riskScore
-                  ) || 0,
-
-                normalizedRisk:
-                  Number(
-                    crimeRisk.toFixed(1)
-                  ),
-
-                corridorMeters,
-
-                lookbackDays,
-
-                incidents:
-                  Array.isArray(
-                    crime?.incidents
-                  )
-                    ? crime.incidents
-                    : [],
-              },
-
-              hazards: {
-                count:
-                  Number(
-                    hazards?.hazardCount
-                  ) || 0,
-
-                riskScore:
-                  Number(
-                    hazardRisk.toFixed(1)
-                  ),
-
-                details:
-                  Array.isArray(
-                    hazardRows
-                  )
-                    ? hazardRows
-                    : [],
-              },
-
-              analysisError:
-                false,
-            }
-
-          } catch (error) {
-            console.error(
-              `Segment ${index} safety analysis failed:`,
-              error
-            )
-
-            return {
-              index:
-                segment?.index ??
-                index,
-
-              name:
-                segment?.name ||
-                "",
-
-              distance:
-                Number(
-                  segment?.distance
-                ) || 0,
-
-              duration:
-                Number(
-                  segment?.duration
-                ) || 0,
-
-              geometry:
-                segment?.geometry ||
-                null,
-
-              safetyScore:
-                null,
-
-              riskScore:
-                null,
-
-              classification:
-                "unknown",
-
-              crime: {
-                incidentCount:
-                  null,
-
-                riskScore:
-                  null,
-
-                normalizedRisk:
-                  null,
-
-                corridorMeters,
-
-                lookbackDays,
-
-                incidents: [],
-              },
-
-              hazards: {
-                count:
-                  null,
-
-                riskScore:
-                  null,
-
-                details: [],
-              },
-
-              analysisError:
-                true,
-
-              analysisErrorMessage:
-                error?.message ||
-                "Safety analysis failed.",
-            }
-          }
+        try {
+          crime = await analyzeCrimeNearRoute(
+            geometry,
+            { corridorMeters, lookbackDays }
+          );
+        } catch (error) {
+          crimeAvailable = false;
+          crimeError = error;
+          console.error(`Segment ${index} crime analysis failed:`, error);
         }
-      )
-    )
 
+        try {
+          hazardRows = await analyzeRoute(geometry, hazardRadius);
+        } catch (error) {
+          hazardsAvailable = false;
+          hazardError = error;
+          console.error(`Segment ${index} hazard analysis failed:`, error);
+        }
 
-  return results
+        const hazardResult = hazardsAvailable
+          ? calculateRouteScore(hazardRows)
+          : null;
+
+        const metrics = calculateRouteSafetyMetrics({
+          crimeResult: crime,
+          hazardRows,
+          hazardResult,
+          crimeAvailable,
+          hazardsAvailable,
+          crimeWeight,
+          hazardWeight,
+        });
+
+        return {
+          ...base,
+          ...metrics,
+
+          crime: {
+            incidentCount: crimeAvailable
+              ? Number(crime?.incidentCount) || 0
+              : null,
+
+            riskScore: crimeAvailable
+              ? Number(crime?.riskScore) || 0
+              : null,
+
+            normalizedRisk: crimeAvailable
+              ? metrics.crimeRisk
+              : null,
+
+            corridorMeters,
+            lookbackDays,
+
+            incidents: crimeAvailable && Array.isArray(crime?.incidents)
+              ? crime.incidents
+              : [],
+          },
+
+          hazards: {
+            count: hazardsAvailable
+              ? Number(hazardResult?.hazardCount) || 0
+              : null,
+
+            riskScore: hazardsAvailable
+              ? metrics.hazardRisk
+              : null,
+
+            details: hazardsAvailable && Array.isArray(hazardRows)
+              ? hazardRows
+              : [],
+          },
+
+          analysisError: !crimeAvailable || !hazardsAvailable,
+
+          ...(crimeError || hazardError
+            ? {
+                analysisErrorMessage: [
+                  crimeError ? "Crime analysis failed." : null,
+                  hazardError ? "Hazard analysis failed." : null,
+                ].filter(Boolean).join(" "),
+              }
+            : {}),
+        };
+      } catch (error) {
+        console.error(`Segment ${index} safety analysis failed:`, error);
+
+        return {
+          ...base,
+          crimeStatus: "unavailable",
+          hazardStatus: "unavailable",
+          dataAvailability: "unavailable",
+          crimeRisk: null,
+          hazardRisk: null,
+          crimeCount: null,
+          hazardCount: null,
+          safetyScore: null,
+          riskScore: null,
+          classification: "unknown",
+
+          crime: {
+            incidentCount: null,
+            riskScore: null,
+            normalizedRisk: null,
+            corridorMeters,
+            lookbackDays,
+            incidents: [],
+          },
+
+          hazards: {
+            count: null,
+            riskScore: null,
+            details: [],
+          },
+
+          analysisError: true,
+          analysisErrorMessage: error?.message || "Safety analysis failed.",
+        };
+      }
+    })
+  );
 }
