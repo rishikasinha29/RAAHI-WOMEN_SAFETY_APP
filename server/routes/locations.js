@@ -1,5 +1,6 @@
-import express from "express"
+﻿import express from "express"
 import { query } from "../db.js"
+import { findNearbyEmergencyServices } from "../services/emergencyServices.js"
 
 const router = express.Router()
 
@@ -269,4 +270,54 @@ router.get("/cities/:cityId", async (req, res, next) => {
 })
 
 
+// GET /api/locations/nearby?lat=...&lon=...&radius=3000
+// Retrieves nearby emergency services from OpenStreetMap.
+router.get("/nearby", async (req, res) => {
+  const lat = Number(req.query.lat)
+  const lon = Number(req.query.lon)
+  const radius = req.query.radius === undefined
+    ? 3000
+    : Number(req.query.radius)
+
+  if (
+    req.query.lat === undefined ||
+    req.query.lon === undefined ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < 6 || lat > 38 ||
+    lon < 68 || lon > 98
+  ) {
+    return res.status(400).json({
+      error: "Valid latitude and longitude within India are required.",
+    })
+  }
+
+  if (
+    !Number.isFinite(radius) ||
+    radius < 500 ||
+    radius > 10000
+  ) {
+    return res.status(400).json({
+      error: "Radius must be between 500 and 10000 metres.",
+    })
+  }
+
+  try {
+    const result = await findNearbyEmergencyServices({
+      lat,
+      lon,
+      radius,
+    })
+
+    return res.json(result)
+  } catch (error) {
+    console.error("Nearby emergency-services lookup failed:", error.message)
+
+    return res.status(503).json({
+      error: "Nearby emergency services are temporarily unavailable.",
+    })
+  }
+})
+
 export default router
+

@@ -1,4 +1,4 @@
-import {
+﻿import {
   useEffect,
   useMemo,
   useRef,
@@ -34,9 +34,11 @@ import {
   submitReport,
   getMyReports,
   deleteReport,
+  getNearbyEmergencyServices,
 } from "./services/api"
 
 import { useLiveLocation } from "./hooks/useLiveLocation"
+import { useGeolocation } from "./hooks/useGeolocation"
 import { getNavigationMetrics } from "./utils/navigation"
 
 import "./App.css"
@@ -272,6 +274,16 @@ function App({
   ======================================================= */
 
   const {
+    location: initialLocation,
+    loading: initialLocationLoading,
+    error: initialLocationError,
+    getLocation,
+  } = useGeolocation()
+
+  useEffect(() => {
+    getLocation()
+  }, [getLocation])
+  const {
     location: liveLocation,
     error: locationError,
   } = useLiveLocation(
@@ -348,6 +360,50 @@ function App({
      SELECTED ROUTE OBJECT
   ======================================================= */
 
+  const [emergencyServices, setEmergencyServices] = useState([])
+  const [emergencyServicesLoading, setEmergencyServicesLoading] = useState(false)
+  const [emergencyServicesError, setEmergencyServicesError] = useState("")
+  async function handleFindNearbyServices() {
+    if (!navigator.geolocation) {
+      setEmergencyServicesError("GPS is not supported by this browser.")
+      return
+    }
+
+    setEmergencyServicesLoading(true)
+    setEmergencyServicesError("")
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const result = await getNearbyEmergencyServices({
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+            radius: 3000,
+          })
+          setEmergencyServices(result.services || [])
+        } catch (error) {
+          setEmergencyServicesError(
+            error.message || "Could not load nearby services."
+          )
+        } finally {
+          setEmergencyServicesLoading(false)
+        }
+      },
+      (error) => {
+        setEmergencyServicesError(
+          error.code === 1
+            ? "Location permission was denied."
+            : "Unable to detect your current location."
+        )
+        setEmergencyServicesLoading(false)
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 30000,
+      }
+    )
+  }
   const selectedRouteObject =
     useMemo(
       () =>
@@ -1248,7 +1304,36 @@ function App({
               ? officialCrimeData
               : null
           }
+          initialLocation={initialLocation}
+
+          emergencyServices={
+            emergencyServices
+          }
+
         />
+
+        <button
+          type="button"
+          className="anzen-nearby-services-button"
+          onClick={handleFindNearbyServices}
+          disabled={emergencyServicesLoading}
+        >
+          {emergencyServicesLoading
+            ? "Finding nearby services..."
+            : "Find Nearby Services"}
+        </button>
+
+        {emergencyServicesError && (
+          <div className="anzen-nearby-services-message" role="alert">
+            {emergencyServicesError}
+          </div>
+        )}
+
+        {emergencyServices.length > 0 && (
+          <div className="anzen-nearby-services-message">
+            {emergencyServices.length} nearby services found within 3 km.
+          </div>
+        )}
       </main>
 
 
@@ -1849,3 +1934,5 @@ function App({
 }
 
 export default App
+
+

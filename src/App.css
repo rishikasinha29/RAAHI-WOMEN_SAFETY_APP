@@ -1890,3 +1890,52 @@ body {
     bottom: 14px;
   }
 }
+/* Nearby emergency services control */
+.anzen-nearby-services-button {
+  position: absolute;
+  top: 350px;
+  right: 22px;
+  z-index: 600;
+
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 10px;
+
+  background: #0f172a;
+  color: #ffffff;
+
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+  pointer-events: auto;
+}
+
+.anzen-nearby-services-button:hover {
+  background: #1e40af;
+}
+
+.anzen-nearby-services-button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.anzen-nearby-services-message {
+  position: absolute;
+  top: 405px;
+  right: 22px;
+  z-index: 600;
+
+  max-width: 260px;
+  padding: 10px 14px;
+  border-radius: 8px;
+
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.14);
+  pointer-events: none;
+}
+

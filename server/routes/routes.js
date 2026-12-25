@@ -1,4 +1,4 @@
-import express from "express";
+﻿import express from "express";
 import { routeSchema } from "../validation.js";
 import { getRoutes } from "../services/routing.js";
 import {
@@ -196,6 +196,9 @@ router.post("/analyze", async (req, res, next) => {
                */
               score: segmentSafety?.safetyScore ?? null,
               classification: segmentSafety?.classification ?? "unknown",
+              riskLevel: segmentSafety?.riskLevel ?? "Unknown",
+              riskFactors: segmentSafety?.riskFactors ?? [],
+              timeContext: segmentSafety?.timeContext ?? null,
               risk: segmentSafety?.riskScore ?? null,
               riskScore: segmentSafety?.riskScore ?? null,
               safetyScore: segmentSafety?.safetyScore ?? null,
@@ -269,6 +272,9 @@ router.post("/analyze", async (req, res, next) => {
           safety.safetyScore,
 
         classification: safety.classification,
+        riskLevel: safety.riskLevel ?? "Unknown",
+        riskFactors: safety.riskFactors ?? [],
+        timeContext: safety.timeContext ?? null,
 
         dataAvailability: safety.dataAvailability,
         crimeStatus: safety.crimeStatus,
@@ -343,3 +349,5 @@ router.post("/analyze", async (req, res, next) => {
 });
 
 export default router;
+
+

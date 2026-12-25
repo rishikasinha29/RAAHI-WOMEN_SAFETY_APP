@@ -4,17 +4,13 @@
 
 function normalizeCrimeRisk(rawRisk) {
   const risk = Number(rawRisk);
-
   if (!Number.isFinite(risk)) return 0;
-
   return clamp(risk * 2.5, 0, 100);
 }
 
 function normalizeHazardRisk(hazardResult) {
   const score = Number(hazardResult?.score);
-
   if (!Number.isFinite(score)) return 0;
-
   return clamp(100 - score, 0, 100);
 }
 
@@ -26,6 +22,42 @@ function getClassification(score) {
   return "green";
 }
 
+function getRiskLevel(classification) {
+  const levels = {
+    red: "Critical",
+    orange: "High",
+    yellow: "Moderate",
+    green: "Low",
+  };
+
+  return levels[classification] ?? "Unknown";
+}
+
+function getTimeContext(assessmentTime = new Date()) {
+  const date = new Date(assessmentTime);
+
+  if (Number.isNaN(date.getTime())) {
+    return { period: "unknown", timezone: "Asia/Kolkata", assessedAt: null };
+  }
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+
+  let period = "night";
+  if (hour >= 6 && hour < 18) period = "day";
+  else if (hour >= 18 && hour < 21) period = "evening";
+
+  return {
+    period,
+    timezone: "Asia/Kolkata",
+    assessedAt: date.toISOString(),
+  };
+}
 export function calculateRouteSafetyMetrics({
   crimeResult,
   hazardRows,
@@ -34,6 +66,7 @@ export function calculateRouteSafetyMetrics({
   hazardsAvailable = true,
   crimeWeight = 0.6,
   hazardWeight = 0.4,
+  assessmentTime = new Date(),
 }) {
   const crimeCount = Number(crimeResult?.incidentCount) || 0;
   const hazardCount = Array.isArray(hazardRows)
@@ -62,16 +95,21 @@ export function calculateRouteSafetyMetrics({
     hazardRisk: Number(hazardRisk.toFixed(1)),
     crimeCount,
     hazardCount,
+    timeContext: getTimeContext(assessmentTime),
+  };
+
+  const unknownResult = {
+    ...base,
+    dataAvailability: "unavailable",
+    safetyScore: null,
+    riskScore: null,
+    classification: "unknown",
+    riskLevel: "Unknown",
+    riskFactors: [],
   };
 
   if (!crimeAvailable || !hazardsAvailable) {
-    return {
-      ...base,
-      dataAvailability: "unavailable",
-      safetyScore: null,
-      riskScore: null,
-      classification: "unknown",
-    };
+    return unknownResult;
   }
 
   const hasCrime = crimeCount > 0;
@@ -79,11 +117,8 @@ export function calculateRouteSafetyMetrics({
 
   if (!hasCrime && !hasHazards) {
     return {
-      ...base,
+      ...unknownResult,
       dataAvailability: "insufficient",
-      safetyScore: null,
-      riskScore: null,
-      classification: "unknown",
     };
   }
 
@@ -100,12 +135,38 @@ export function calculateRouteSafetyMetrics({
   totalRisk = clamp(totalRisk, 0, 100);
 
   const safetyScore = Number((100 - totalRisk).toFixed(1));
+  const classification = getClassification(safetyScore);
+
+  const riskFactors = [];
+
+  if (hasCrime) {
+    riskFactors.push({
+      factor: "Reported crime incidents",
+      count: crimeCount,
+      riskScore: Number(crimeRisk.toFixed(1)),
+      weight: hasHazards ? crimeWeight : 1,
+      status: "included",
+    });
+  }
+
+  if (hasHazards) {
+    riskFactors.push({
+      factor: "Community-reported hazards",
+      count: hazardCount,
+      riskScore: Number(hazardRisk.toFixed(1)),
+      weight: hasCrime ? hazardWeight : 1,
+      status: "included",
+    });
+  }
 
   return {
     ...base,
     dataAvailability: hasCrime && hasHazards ? "complete" : "partial",
     safetyScore,
     riskScore: Number(totalRisk.toFixed(1)),
-    classification: getClassification(safetyScore),
+    classification,
+    riskLevel: getRiskLevel(classification),
+    riskFactors,
   };
 }
+

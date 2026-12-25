@@ -1,4 +1,4 @@
-import {
+﻿import {
   MapContainer,
   TileLayer,
   Polyline,
@@ -15,6 +15,7 @@ import MapController from "./MapController"
 import HazardMarker from "./HazardMarker"
 import UserLocationMarker from "./UserLocationMarker"
 import OfficialCrimeLayer from "./OfficialCrimeLayer"
+import EmergencyServicesLayer from "./EmergencyServicesLayer"
 
 import "leaflet/dist/leaflet.css"
 
@@ -372,15 +373,20 @@ function MapView({
   routes = [],
   navigationActive = false,
   liveLocation = null,
+  initialLocation = null,
   followUser = true,
   onUserInteraction,
   onRecenter,
   officialCrimeData = null,
+  emergencyServices = [],
 }) {
-  const center = [
-    23.2599,
-    77.4126,
-  ]
+  const center = initialLocation
+    ? [Number(initialLocation.lat), Number(initialLocation.lon)]
+    : [23.2599, 77.4126]
+
+  const mapLocation = navigationActive
+    ? liveLocation
+    : (initialLocation || liveLocation)
 
   const selectedRouteObject =
     routes.find(
@@ -405,6 +411,7 @@ function MapView({
       >
 
         <MapController
+          initialLocation={initialLocation}
           selectedRoute={
             selectedRouteObject
           }
@@ -429,7 +436,7 @@ function MapView({
 
         <MapControls
           liveLocation={
-            liveLocation
+            mapLocation
           }
           onRecenter={
             onRecenter
@@ -540,6 +547,9 @@ function MapView({
         )}
 
 
+        <EmergencyServicesLayer
+          services={emergencyServices}
+        />
         {Array.isArray(hazards) &&
           hazards.map(
             (hazard) => (
@@ -551,14 +561,11 @@ function MapView({
           )}
 
 
-        {navigationActive &&
-          liveLocation && (
-            <UserLocationMarker
-              location={
-                liveLocation
-              }
-            />
-          )}
+        {mapLocation && (
+          <UserLocationMarker
+            location={mapLocation}
+          />
+        )}
 
       </MapContainer>
 
@@ -573,3 +580,4 @@ function MapView({
 
 
 export default MapView
+

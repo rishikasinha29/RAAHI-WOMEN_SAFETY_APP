@@ -1,4 +1,4 @@
-const API_BASE = "/api"
+﻿const API_BASE = "/api"
 
 function getUserToken() {
   return localStorage.getItem(
@@ -68,6 +68,25 @@ export async function searchLocations(
 }
 
 
+/* --------------------------------------------------
+   NEARBY EMERGENCY SERVICES
+-------------------------------------------------- */
+
+export async function getNearbyEmergencyServices({
+  lat,
+  lon,
+  radius = 3000,
+}) {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lon),
+    radius: String(radius),
+  })
+
+  return request(
+    `/locations/nearby?${params.toString()}`
+  )
+}
 /* --------------------------------------------------
    ROUTING
 -------------------------------------------------- */

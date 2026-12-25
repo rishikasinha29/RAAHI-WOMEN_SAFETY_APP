@@ -1,14 +1,48 @@
-import { useEffect } from "react"
+﻿import { useEffect } from "react"
 import { useMap } from "react-leaflet"
 
 function MapController({
   selectedRoute,
   navigationActive,
   liveLocation,
+  initialLocation,
   followUser,
   onUserInteraction,
 }) {
   const map = useMap()
+  /*
+   * Initial GPS position:
+   * centre the map once when the location arrives.
+   */
+  useEffect(() => {
+    if (
+      navigationActive ||
+      selectedRoute ||
+      !initialLocation
+    ) {
+      return
+    }
+
+    const lat = Number(initialLocation.lat)
+    const lon = Number(initialLocation.lon)
+
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon)
+    ) {
+      return
+    }
+
+    map.setView([lat, lon], 15, {
+      animate: true,
+      duration: 0.8,
+    })
+  }, [
+    initialLocation,
+    navigationActive,
+    selectedRoute,
+    map,
+  ])
 
   /*
    * Normal route-planning mode:
@@ -88,6 +122,7 @@ function MapController({
     )
   }, [
     liveLocation,
+  initialLocation,
     navigationActive,
     followUser,
     map,

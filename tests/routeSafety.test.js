@@ -96,3 +96,50 @@ test("hazard analysis failure produces an unknown score", () => {
 });
 
 
+
+test("time context identifies daytime in India Standard Time", () => {
+  const result = calculateRouteSafetyMetrics({
+    crimeResult,
+    hazardRows,
+    hazardResult,
+    assessmentTime: "2026-12-25T00:30:00.000Z",
+  });
+
+  assert.equal(result.timeContext.period, "day");
+  assert.equal(result.timeContext.timezone, "Asia/Kolkata");
+});
+
+test("time context identifies evening in India Standard Time", () => {
+  const result = calculateRouteSafetyMetrics({
+    crimeResult,
+    hazardRows,
+    hazardResult,
+    assessmentTime: "2026-12-25T13:00:00.000Z",
+  });
+
+  assert.equal(result.timeContext.period, "evening");
+});
+
+test("time context identifies night in India Standard Time", () => {
+  const result = calculateRouteSafetyMetrics({
+    crimeResult,
+    hazardRows,
+    hazardResult,
+    assessmentTime: "2026-12-25T16:00:00.000Z",
+  });
+
+  assert.equal(result.timeContext.period, "night");
+});
+
+test("invalid assessment time returns unknown time context", () => {
+  const result = calculateRouteSafetyMetrics({
+    crimeResult,
+    hazardRows,
+    hazardResult,
+    assessmentTime: "invalid-date",
+  });
+
+  assert.equal(result.timeContext.period, "unknown");
+  assert.equal(result.timeContext.assessedAt, null);
+});
+
